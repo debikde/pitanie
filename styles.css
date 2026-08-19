@@ -1,0 +1,113 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg: #070608;
+}
+
+html,
+body {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+  background: var(--bg);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  min-height: 100svh;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100svh;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 82% at 50% 26%, #171118 0%, #0b080d 42%, #050406 76%, #030304 100%);
+}
+
+#liquid {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.glass-glare {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  filter: blur(18px);
+  opacity: 0.11;
+}
+
+.glare-a {
+  width: 8vw;
+  min-width: 24px;
+  height: 72vh;
+  left: 5vw;
+  top: 11vh;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(255,255,255,0.25) 14%,
+    rgba(255,255,255,0.07) 50%,
+    rgba(255,255,255,0.18) 83%,
+    transparent 100%
+  );
+  transform: rotate(2deg);
+}
+
+.glare-b {
+  width: 4vw;
+  min-width: 14px;
+  height: 43vh;
+  right: 7vw;
+  top: 23vh;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(255,255,255,0.20) 24%,
+    rgba(255,255,255,0.04) 75%,
+    transparent
+  );
+  transform: rotate(-3deg);
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 80px rgba(0,0,0,0.26),
+    inset 0 0 220px rgba(0,0,0,0.18);
+}
+
+.fallback {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(38% 18% at 50% 38%, rgba(255,80,72,.24), transparent 70%),
+    linear-gradient(180deg, transparent 0 29%, rgba(120,0,17,.28) 42%, rgba(126,0,18,.90) 73%, #470007 100%),
+    radial-gradient(circle at 50% 32%, #241219, #060507 68%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-glare {
+    opacity: .07;
+  }
+}
