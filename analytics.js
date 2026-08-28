@@ -10,9 +10,13 @@
 
     const HEARTBEAT_MS = 5000;
 
+    const VISITOR_STORAGE_KEY = 'attention_visitor_id';
+
 
 
     const sessionId = createUuid();
+
+    const visitorId = getOrCreateVisitorId();
 
     const clientStartedAt = new Date().toISOString();
 
@@ -57,6 +61,43 @@
     }
 
 
+    function isUuid(value) {
+        return (
+            typeof value === 'string' &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+                .test(value)
+        );
+    }
+
+
+    function getOrCreateVisitorId() {
+        try {
+            const storedVisitorId =
+                localStorage.getItem(VISITOR_STORAGE_KEY);
+
+            if (isUuid(storedVisitorId)) {
+                return storedVisitorId;
+            }
+
+            const visitorId = createUuid();
+
+            localStorage.setItem(
+                VISITOR_STORAGE_KEY,
+                visitorId
+            );
+
+            return visitorId;
+        } catch (error) {
+            console.warn(
+                '[attention] visitor id storage failed',
+                error
+            );
+        }
+
+        return createUuid();
+    }
+
+
 
     async function rpc(functionName, body, keepalive = false) {
         const response = await fetch(
@@ -94,9 +135,10 @@
 
 
     const sessionReady = rpc(
-        'start_attention_session',
+        'start_attention_session_v2',
         {
             p_session_id: sessionId,
+            p_visitor_id: visitorId,
             p_client_started_at: clientStartedAt
         }
     ).then(() => true).catch(error => {

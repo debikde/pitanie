@@ -36,8 +36,18 @@ krasnenkaya-liquid-pages/
 ├── index.html
 ├── styles.css
 ├── script.js
+├── analytics.js
 └── README.md
 ```
+
+## Аналитика
+
+`analytics.js` отправляет события просмотра в Supabase через RPC:
+
+- `start_attention_session_v2` — создаёт новую сессию и привязывает её к анонимному `visitor_id`;
+- `record_attention_event` — пишет события видимости, фокуса, heartbeat и завершения сессии.
+
+`visitor_id` генерируется на клиенте как UUID и сохраняется в `localStorage` под ключом `attention_visitor_id`. Благодаря этому новые сессии того же браузера можно связать между собой без логина и без персональных данных.
 
 ## GitHub Pages
 
