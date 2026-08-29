@@ -8,7 +8,7 @@
     const SUPABASE_PUBLISHABLE_KEY =
         'sb_publishable_qedQsng3KnBpfdsTO16ATQ_XCG7wN0V';
 
-    const HEARTBEAT_MS = 5000;
+    const HEARTBEAT_MS = 60000;
 
     const VISITOR_STORAGE_KEY = 'attention_visitor_id';
 
@@ -231,7 +231,7 @@
                 visibleElapsedMs,
 
             p_delta_visible_ms:
-                Math.min(deltaVisibleMs, 60000)
+                deltaVisibleMs
         };
     }
 

@@ -10,7 +10,7 @@
       antialias: false,
       depth: false,
       stencil: false,
-      powerPreference: 'high-performance',
+      powerPreference: 'default',
       preserveDrawingBuffer: false
     }) ||
     canvas.getContext('experimental-webgl');
@@ -132,18 +132,23 @@
       return h;
     }
 
-    float poolMask(vec2 uv, float t) {
-      float surface = surfaceHeight(uv.x, t);
+    float poolMaskFromSurface(vec2 uv, float surface) {
       float edge = 0.0045;
       return 1.0 - smoothstep(surface - edge, surface + edge, uv.y);
+    }
+
+    float poolMask(vec2 uv, float t) {
+      float surface = surfaceHeight(uv.x, t);
+      return poolMaskFromSurface(uv, surface);
     }
 
     float ellipseField(vec2 p, vec2 radius) {
       return length(p / radius);
     }
 
-    float dropletMask(vec2 uv, float t) {
-      float result = 0.0;
+    vec2 dropletFields(vec2 uv, float t) {
+      float resultMask = 0.0;
+      float resultHighlight = 0.0;
       float aspect = uResolution.x / uResolution.y;
 
       for (int i = 0; i < 6; i++) {
@@ -174,55 +179,32 @@
         float bead = 1.0 - smoothstep(0.78, 1.05, ellipseField(beadP, vec2(r * 0.16, r * 0.20)));
 
         float drop = max(main, max(tail * 0.42, bead * 0.38));
-        result = max(result, drop * life);
-      }
+        resultMask = max(resultMask, drop * life);
 
-      return result;
-    }
+        vec2 highlightP = uv - vec2(x - r * 0.18 / max(aspect, 0.001), y + r * 0.33);
+        highlightP.x *= aspect;
 
-    float dropletHighlight(vec2 uv, float t) {
-      float result = 0.0;
-      float aspect = uResolution.x / uResolution.y;
-
-      for (int i = 0; i < 6; i++) {
-        float fi = float(i);
-        float phase = dropPhase(fi, t);
-        float x = dropX(fi, t);
-        float surface = baseSurfaceHeight(x, t);
-        float fall = phase * (1.0 + phase * 0.18);
-        float y = 1.12 - fall * (1.21 - surface);
-        float life = smoothstep(0.015, 0.075, phase) * (1.0 - smoothstep(0.86, 0.97, phase));
-
-        float r = dropRadius(fi, t);
-
-        vec2 p = uv - vec2(x - r * 0.18 / max(aspect, 0.001), y + r * 0.33);
-        p.x *= aspect;
-
-        float sharp = 1.0 - smoothstep(0.20, 1.0, ellipseField(p, vec2(r * 0.13, r * 0.30)));
+        float sharp = 1.0 - smoothstep(0.20, 1.0, ellipseField(highlightP, vec2(r * 0.13, r * 0.30)));
 
         vec2 rimP = uv - vec2(x + r * 0.30 / max(aspect, 0.001), y - r * 0.10);
         rimP.x *= aspect;
         float rim = 1.0 - smoothstep(0.78, 1.05, ellipseField(rimP, vec2(r * 0.28, r * 0.66)));
         rim *= smoothstep(-0.10, 0.35, rimP.x / max(r, 0.001));
 
-        result = max(result, (sharp * 0.86 + rim * 0.22) * life);
+        resultHighlight = max(resultHighlight, (sharp * 0.86 + rim * 0.22) * life);
       }
 
-      return result;
-    }
-
-    float liquidMask(vec2 uv, float t) {
-      return clamp(max(poolMask(uv, t), dropletMask(uv, t)), 0.0, 1.0);
+      return vec2(resultMask, resultHighlight);
     }
 
     vec2 fieldNormal(vec2 uv, float t) {
       vec2 px = 1.0 / uResolution;
       float e = max(px.x, px.y) * 2.0;
 
-      float l = liquidMask(uv - vec2(e, 0.0), t);
-      float r = liquidMask(uv + vec2(e, 0.0), t);
-      float d = liquidMask(uv - vec2(0.0, e), t);
-      float u = liquidMask(uv + vec2(0.0, e), t);
+      float l = poolMask(uv - vec2(e, 0.0), t);
+      float r = poolMask(uv + vec2(e, 0.0), t);
+      float d = poolMask(uv - vec2(0.0, e), t);
+      float u = poolMask(uv + vec2(0.0, e), t);
 
       return normalize(vec2(l - r, d - u) + vec2(0.0001));
     }
@@ -264,11 +246,12 @@
       vec2 uv = gl_FragCoord.xy / uResolution;
       float t = uTime;
 
-      float body = poolMask(uv, t);
-      float drops = dropletMask(uv, t);
-      float dropHi = dropletHighlight(uv, t);
-      float mask = clamp(max(body, drops), 0.0, 1.0);
       float surface = surfaceHeight(uv.x, t);
+      float body = poolMaskFromSurface(uv, surface);
+      vec2 droplet = dropletFields(uv, t);
+      float drops = droplet.x;
+      float dropHi = droplet.y;
+      float mask = clamp(max(body, drops), 0.0, 1.0);
 
       vec3 bgTop = vec3(0.052, 0.038, 0.051);
       vec3 bgBottom = vec3(0.006, 0.005, 0.007);
@@ -438,12 +421,22 @@
 
   function choosePixelRatio() {
     const dpr = window.devicePixelRatio || 1;
-    const pixels = window.innerWidth * window.innerHeight * dpr * dpr;
+    const cssPixels = window.innerWidth * window.innerHeight;
+    const nativePixels = cssPixels * dpr * dpr;
+    const cores = navigator.hardwareConcurrency || 4;
+    const memory = navigator.deviceMemory || 4;
+    const lowPowerDevice = cores <= 4 || memory <= 3;
+    const renderPixelBudget = lowPowerDevice ? 360_000 : 720_000;
+    const budgetDpr = Math.max(
+      1,
+      Math.sqrt(renderPixelBudget / Math.max(1, cssPixels))
+    );
 
-    if (pixels > 4_500_000) return Math.min(dpr, 1.05);
-    if (pixels > 2_800_000) return Math.min(dpr, 1.18);
-    if (pixels > 1_700_000) return Math.min(dpr, 1.30);
-    return Math.min(dpr, 1.45);
+    if (nativePixels > 4_500_000) return Math.min(dpr, budgetDpr, 1.05);
+    if (nativePixels > 2_800_000) return Math.min(dpr, budgetDpr, 1.18);
+    if (nativePixels > 1_700_000) return Math.min(dpr, budgetDpr, 1.30);
+
+    return Math.min(dpr, Math.max(1, budgetDpr), 1.45);
   }
 
   function resize() {
@@ -460,12 +453,110 @@
     }
   }
 
+  let resizeQueued = false;
+
+  function scheduleResize() {
+    if (resizeQueued) {
+      return;
+    }
+
+    resizeQueued = true;
+
+    requestAnimationFrame(() => {
+      resizeQueued = false;
+      resize();
+    });
+  }
+
   resize();
-  window.addEventListener('resize', resize, { passive: true });
-  window.addEventListener('orientationchange', resize, { passive: true });
+  window.addEventListener('resize', scheduleResize, { passive: true });
+  window.addEventListener('orientationchange', scheduleResize, { passive: true });
+
+  const FRAME_BUDGETS_MS = [
+    1000 / 60,
+    1000 / 45,
+    1000 / 30
+  ];
+
+  let frameBudgetIndex = 0;
+  let targetFrameMs = FRAME_BUDGETS_MS[frameBudgetIndex];
+  let lastDrawAt = 0;
+  let nextDrawAt = 0;
+  let sampledFrames = 0;
+  let slowFrames = 0;
+  let fastFrames = 0;
+
+  function updateFrameBudget(frameGapMs, drawCostMs) {
+    sampledFrames++;
+
+    if (
+      frameGapMs > targetFrameMs * 1.55 ||
+      drawCostMs > targetFrameMs * 0.70
+    ) {
+      slowFrames++;
+    } else if (
+      frameGapMs < targetFrameMs * 1.20 &&
+      drawCostMs < targetFrameMs * 0.45
+    ) {
+      fastFrames++;
+    }
+
+    if (sampledFrames < 90) {
+      return;
+    }
+
+    if (
+      slowFrames > 24 &&
+      frameBudgetIndex < FRAME_BUDGETS_MS.length - 1
+    ) {
+      frameBudgetIndex++;
+    } else if (
+      fastFrames > 82 &&
+      frameBudgetIndex > 0
+    ) {
+      frameBudgetIndex--;
+    }
+
+    targetFrameMs = FRAME_BUDGETS_MS[frameBudgetIndex];
+    nextDrawAt = 0;
+    sampledFrames = 0;
+    slowFrames = 0;
+    fastFrames = 0;
+  }
 
   function render(now) {
-    resize();
+    requestAnimationFrame(render);
+
+    if (document.hidden) {
+      lastDrawAt = 0;
+      nextDrawAt = 0;
+      return;
+    }
+
+    if (
+      nextDrawAt &&
+      now < nextDrawAt - 1
+    ) {
+      return;
+    }
+
+    const frameGapMs =
+      lastDrawAt
+        ? now - lastDrawAt
+        : targetFrameMs;
+
+    lastDrawAt = now;
+
+    if (
+      !nextDrawAt ||
+      now - nextDrawAt > targetFrameMs * 2
+    ) {
+      nextDrawAt = now + targetFrameMs;
+    } else {
+      nextDrawAt += targetFrameMs;
+    }
+
+    const drawStartedAt = performance.now();
 
     const seconds = visibleTimeMs(now) / 1000;
     const normalizedFill = 1 - Math.exp(-seconds / TAU_SECONDS);
@@ -477,7 +568,11 @@
     gl.uniform1f(fillLocation, fill);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
-    requestAnimationFrame(render);
+
+    updateFrameBudget(
+      frameGapMs,
+      performance.now() - drawStartedAt
+    );
   }
 
   requestAnimationFrame(render);
